@@ -1,0 +1,372 @@
+\documentclass[10pt,a4paper]{article}
+
+% --- Codificação, idioma e fontes ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% --- Layout e margens (compatível com o limite de 6 páginas) ---
+\usepackage[a4paper, left=1.6cm, right=1.6cm, top=1.7cm, bottom=1.7cm]{geometry}
+\usepackage{parskip}
+\setlength{\parskip}{3.5pt}
+\setlength{\parindent}{0pt}
+
+% --- Matemática ---
+\usepackage{amsmath,amssymb,mathtools}
+
+% --- Figuras, tabelas e cores ---
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+% --- Paleta institucional ---
+\definecolor{NavyUFMG}{HTML}{1B365D}
+\definecolor{AccentBlue}{HTML}{2B5B84}
+\definecolor{RowLight}{HTML}{F2F5F9}
+\definecolor{MutedGray}{HTML}{555555}
+\definecolor{RuleGray}{HTML}{CCCCCC}
+
+% --- Títulos de seção ---
+\titleformat{\section}{\large\bfseries\color{NavyUFMG}}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{9pt}{3.5pt}
+\titleformat{\subsection}{\normalsize\bfseries\color{AccentBlue}}{\thesubsection}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{6pt}{2.5pt}
+
+% --- Legendas ---
+\captionsetup{
+    font={small,it},
+    labelfont={bf},
+    textfont={color=MutedGray},
+    skip=4pt
+}
+
+% --- Listas compactas ---
+\setlist[itemize]{leftmargin=1.2em, itemsep=2pt, topsep=2pt, parsep=1pt}
+
+% --- Cabeçalho e rodapé ---
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{RuleGray}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{RuleGray}\leaders\hrule height \footrulewidth\hfill}}
+\fancyhead[L]{\footnotesize\itshape\color{MutedGray} Fundamentos de Inteligência Artificial (DEE/UFMG) — Trabalho Prático III}
+\fancyhead[R]{\footnotesize\itshape\color{MutedGray} Marvin: Q-Learning}
+\fancyfoot[L]{\footnotesize\color{MutedGray} Cauê Rodrigues Campos · Semestre 2026/2}
+\fancyfoot[R]{\footnotesize\color{MutedGray} Página \thepage}
+
+\fancypagestyle{firstpage}{
+    \fancyhf{}
+    \renewcommand{\headrulewidth}{0pt}
+    \renewcommand{\footrulewidth}{0.4pt}
+    \renewcommand{\footrule}{\hbox to\headwidth{\color{RuleGray}\leaders\hrule height \footrulewidth\hfill}}
+    \fancyfoot[L]{\footnotesize\color{MutedGray} Cauê Rodrigues Campos · Semestre 2026/2}
+    \fancyfoot[R]{\footnotesize\color{MutedGray} Página \thepage}
+}
+
+% --- Macros de notação (Seção 4 do enunciado) ---
+\newcommand{\Qhat}{\hat{Q}^\star}
+\newcommand{\Vhat}{\hat{V}^\star}
+\newcommand{\pihat}{\hat{\pi}}
+
+\begin{document}
+\thispagestyle{firstpage}
+
+% --- Cabeçalho Acadêmico ---
+\begin{center}
+    {\Large\bfseries\color{NavyUFMG} Trabalho Prático III — Controle de um Robô Coletor de Lixo com Q-Learning (Marvin)\par}
+    \vspace{4pt}
+    {\small\color{MutedGray}
+    Universidade Federal de Minas Gerais (UFMG) $\cdot$ Departamento de Engenharia Elétrica (DEE) $\cdot$ Fundamentos de Inteligência Artificial (2026/2)\\
+    \textbf{Professores:} Cristiano Leite de Castro e João Pedro Campos \quad|\quad \textbf{Aluno:} Cauê Rodrigues Campos\par}
+\end{center}
+\vspace{2pt}
+{\color{NavyUFMG}\hrule height 1.2pt}
+\vspace{6pt}
+
+% ==============================================================================
+\section{Modelagem do Problema como MDP (Tarefa 1)}
+% ==============================================================================
+
+Formalizamos o controle do robô coletor \textbf{Marvin} em uma grade bidimensional $50 \times 50$ como um Processo de Decisão de Markov (MDP) desconhecido ($T$ e $R$ indisponíveis ao agente), adotando a notação da Seção 4 do enunciado: $\mathcal{S}$, $\mathcal{A}(s)$, $T(s, a, s')$, $R(s, a, s')$, $\gamma$, $s_{\text{start}}$, $Q^\star$, $V^\star$, $\pi^\star$, $\Qhat$, $\pi_{\text{act}}$, $\alpha$ e $\epsilon$.
+
+\begin{itemize}
+    \item \textbf{(a) Espaço de estados $\mathcal{S}$ e dimensão da \emph{Q-table}:} Adota-se a \textbf{representação perceptual local}, dada pela quíntupla
+    \[
+        s = (c_{\text{atual}}, c_N, c_S, c_L, c_O).
+    \]
+    Cada célula adjacente ($c_d$, $d \in \{N, S, L, O\}$) assume $3$ valores: vazio ($0$), lixo ($+1$) ou parede/fronteira ($-1$). Já $c_{\text{atual}} \in \{\text{vazio }(0), \text{lixo }(+1)\}$ ($2$ valores), pois $s_{\text{start}} = (0,0)$ é livre e Marvin nunca ocupa uma parede. Logo, $|\mathcal{S}| = 2 \times 3^4 = \mathbf{162\text{ estados}}$, e com $|\mathcal{A}| = 7$ ações, a \emph{Q-table} $\Qhat(s,a)$ possui $162 \times 7 = \mathbf{1134\text{ entradas}}$.
+    \emph{Justificativa:} (i) Marvin não observa coordenadas globais $(x,y)$; (ii) usar apenas $(x,y)$ viola a propriedade de Markov (a ação ótima depende de onde ainda existe lixo), e incluir o mapa booleano de lixo elevaria $|\mathcal{S}|$ para $2500 \times 2^{2500}$ (intratável); (iii) a agregação perceptual generaliza entre regiões da grade e permite ampla visitação em $500 \times 1000 = 500.000$ passos.
+
+    \item \textbf{(b) Conjunto de ações $\mathcal{A}(s)$:} $\mathcal{A}(s) = \mathcal{A} = \{\text{norte}, \text{sul}, \text{leste}, \text{oeste}, \text{aleatória}, \text{parado}, \text{coletar}\}$, com $|\mathcal{A}| = 7$, independente de $s$. Restrições físicas (paredes e bordas) não removem ações \emph{a priori}; movimentos bloqueados e coletas em vão permanecem executáveis e são penalizados pela transição e por $R$, transferindo ao agente a tarefa de aprender quais ações evitar em cada contexto sensorial.
+
+    \item \textbf{(c) Função de recompensa $R(s, a, s')$:}
+    \[
+        R(s, a, s') =
+        \begin{cases}
+            +10, & \text{se } a = \text{coletar e } c_{\text{atual}} = \text{lixo}, \\
+            -1,  & \text{se } a = \text{coletar e } c_{\text{atual}} = \text{vazio}, \\
+            -5,  & \text{se } a \in \{\text{norte, sul, leste, oeste}\} \text{ e houver colisão com parede/borda,} \\
+                 & \text{ou se } a = \text{aleatória e a direção sorteada resultar em colisão,} \\
+            0,   & \text{nos demais casos (movimento válido ou } a = \text{parado).}
+        \end{cases}
+    \]
+
+    \item \textbf{(d) Função de transição $T(s, a, s')$:} Para as $6$ ações determinísticas (\texttt{norte}, \texttt{sul}, \texttt{leste}, \texttt{oeste}, \texttt{parado} e \texttt{coletar}), $T(s_{\text{grid}}, a, s'_{\text{grid}}) = 1$ para o estado físico resultante determinístico e $0$ caso contrário. A única ação estocástica é \textbf{aleatória}, que sorteia uniformemente $d \in \{N, S, L, O\}$ com probabilidade $1/4 = 0{,}25$:
+    \[
+        T(s_{\text{grid}}, \text{aleatória}, s'_{\text{grid}}) = \frac{1}{4}\sum_{d \in \{N, S, L, O\}} \mathbb{I}\!\left(f(s_{\text{grid}}, d) = s'_{\text{grid}}\right).
+    \]
+
+    \item \textbf{(e) Fator de desconto $\gamma = 0{,}9$:} Evita a miopia de $\gamma = 0$ (onde mover-se até um lixo adjacente tem recompensa imediata $0$, indistinguível de ficar parado) e evita a divergência/alta variância de $\gamma = 1$ em episódios sem estado terminal, impondo horizonte efetivo de $\frac{1}{1-\gamma} = 10$ passos com estabilidade numérica.
+
+    \item \textbf{(f) $\mathrm{IsEnd}(s)$ e horizonte fixo $H = 1000$:} Não há estado terminal absorvente intrínseco ($\mathrm{IsEnd}(s) = \text{Falso}$ para todo $s \in \mathcal{S}$). Como o corte em $H = 1000$ é externo e o passo $t$ não integra o estado perceptual $s$, a atualização do Q-Learning (Eq.~2) é aplicada identicamente em todos os passos, inclusive em $t = 1000$, mantendo integralmente o termo de \emph{bootstrapping} $\gamma \max_{a' \in \mathcal{A}(s')} \Qhat(s', a')$ para não enviesar negativamente os estados finais do episódio.
+\end{itemize}
+
+% ==============================================================================
+\section{Implementação e Estratégias Adotadas (Tarefa 2)}
+% ==============================================================================
+
+O simulador e o agente foram implementados em Python no notebook \texttt{marvin\_q\_learning\_tp3.ipynb} (validado por testes unitários automatizados). A grade $50 \times 50$ segue a convenção matricial \texttt{grid[y, x]} (origem $(0,0)$ no canto superior esquerdo e $y$ crescendo para baixo), com \textbf{densidade de paredes internas de $8\%$} ($200$ células) e \textbf{densidade de lixo de $10\%$} ($250$ células por episódio), compatíveis com o recorte da Figura~2 do enunciado. As paredes internas são geradas aleatoriamente por execução garantindo que $(0,0)$ seja livre e nunca fique enclausurada por paredes simultâneas em $(1,0)$ e $(0,1)$; em cada \texttt{reset()}, Marvin retorna a $(0,0)$ e os $250$ lixos são redistribuídos aleatoriamente.
+
+A percepção local é codificada de forma bijetiva em $\{0, \dots, 161\}$ e a \emph{Q-table} é armazenada como matriz NumPy $162 \times 7$ inicializada em $Q_0 = 0$. Adotou-se taxa de aprendizado $\mathbf{\alpha = 0{,}1}$ (compromisso padrão entre agilidade de convergência e amortecimento do ruído de transições perceptuais), $\mathbf{\gamma = 0{,}9}$, política $\epsilon$-greedy (Eq.~4) com desempate aleatório uniforme entre ações ótimas, $K = 500$ episódios e $H = 1000$ passos. Para rigor estatístico, todos os experimentos agregam \textbf{5 execuções independentes} (sementes $42$ a $46$).
+
+% ==============================================================================
+\section{Treinamento e Curvas de Aprendizado (Tarefa 3)}
+% ==============================================================================
+
+Treinamos Marvin na configuração padrão (agenda exponencial $\epsilon_k = \max(0{,}01,\ 0{,}99^k)$, $\alpha = 0{,}1$, $\gamma = 0{,}9$, $5$ execuções agregadas). A Tabela~\ref{tab:t3} e as Figuras~\ref{fig:t3a} e~\ref{fig:t3b} resumem a evolução da pontuação e dos eventos diagnósticos ao longo dos $500$ episódios.
+
+\begin{table}[H]
+\centering
+\small
+\rowcolors{2}{RowLight}{white}
+\begin{tabular}{lccc}
+\toprule
+\rowcolor{NavyUFMG}
+\textcolor{white}{\textbf{Métrica (média de 5 execuções, $H = 1000$)}} &
+\textcolor{white}{\textbf{Ep. 1--50}} &
+\textcolor{white}{\textbf{Ep. 451--500}} &
+\textcolor{white}{\textbf{Destaque / Observação}} \\
+\midrule
+Recompensa total / episódio (pts) & $-183{,}36$ & $\mathbf{285{,}57 \pm 18{,}46}$ & Melhor ep.: $713{,}6$ (máx. $870$) \\
+Lixos coletados com sucesso ($+10$) & $23{,}8$ & $29{,}5$ & Pico $\approx 43$ próximo ao ep. $150$ \\
+Coletas malsucedidas em vão ($-1$) & $103{,}5$ & $\mathbf{2{,}1}$ & Redução de $98{,}0\%$ \\
+Movimentos inválidos / colisões ($-5$) & $63{,}5$ & $\mathbf{1{,}5}$ & Redução de $97{,}6\%$ \\
+Cobertura da \emph{Q-table} (final) & --- & $\mathbf{799{,}0/1134\ (70{,}46\% \pm 1{,}46\%)}$ & Teto alcançável: $1120/1134$ ($98{,}77\%$) \\
+\bottomrule
+\end{tabular}
+\caption{Resumo quantitativo do treinamento padrão da Tarefa 3 (5 execuções independentes).}
+\label{tab:t3}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{figuras/tarefa3a_curva_recompensa.png}
+\caption{Curva de aprendizado de Marvin (recompensa total por episódio, média $\pm 1$ d.p. de 5 execuções e média móvel de janela 20).}
+\label{fig:t3a}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tarefa3b_metricas_diagnostico.png}
+\caption{Séries diagnósticas por episódio (lixos coletados, coletas em vão e colisões com paredes; média de 5 execuções, janela 20).}
+\label{fig:t3b}
+\end{figure}
+
+\textbf{Diagnóstico:} Nos $50$ episódios iniciais, a exploração intensa ($\epsilon_k \in [0{,}61,\ 0{,}99]$) gera elevado custo de penalidades ($103{,}5$ coletas em vão e $63{,}5$ colisões por episódio, resultando em $-183{,}36$ pts). A recompensa cruza zero por volta do episódio $60$ e estabiliza em $\mathbf{285{,}57 \pm 18{,}46\text{ pts}}$ ao final. Nota-se na Figura~\ref{fig:t3b} um efeito elucidativo: as coletas bem-sucedidas atingem pico ($\approx 43$) por volta do episódio $150$ ($\epsilon \approx 0{,}22$) e depois acomodam-se em $\approx 30$ enquanto a recompensa líquida continua subindo. Com $\epsilon$ moderado, desvios aleatórios ajudam Marvin a escapar de pequenos ciclos espaciais em regiões vazias, varrendo maior área da grade; já com $\epsilon \to 0{,}01$, as penalidades praticamente desaparecem ($-98\%$), elevando a pontuação líquida mesmo com menor alcance espacial. A cobertura final de $\mathbf{70{,}46\%}$ ($799/1134$ pares) é expressiva considerando que $2$ estados ($14$ pares) com $4$ paredes simultâneas são fisicamente inalcançáveis (teto de $98{,}77\%$) e configurações com $3$ ou $4$ lixos adjacentes simultâneos têm probabilidade de $0{,}1^3$ a $0{,}1^4$.
+
+% ==============================================================================
+\section{Exploração \emph{versus} Explotação (Tarefa 4)}
+% ==============================================================================
+
+Mantendo fixos $\alpha = 0{,}1$, $\gamma = 0{,}9$, $K = 500$ e $H = 1000$, variamos exclusivamente a estratégia de exploração ($5$ execuções independentes por configuração).
+
+\subsection{Varredura de $\epsilon$ Fixo — Tarefa 4(a)}
+
+\begin{table}[H]
+\centering
+\small
+\rowcolors{2}{RowLight}{white}
+\begin{tabular}{cccc}
+\toprule
+\rowcolor{NavyUFMG}
+\textcolor{white}{$\mathbf{\epsilon}$} &
+\textcolor{white}{\textbf{Recomp. média (últimos 50 ep.)}} &
+\textcolor{white}{\textbf{Melhor episódio (méd. / máx.)}} &
+\textcolor{white}{\textbf{\% da \emph{Q-table} visitada}} \\
+\midrule
+$0{,}00$ & $4{,}32 \pm 3{,}32$ & $61{,}8$ / $125$ & $18{,}29\% \pm 4{,}70\%$ \\
+$0{,}01$ & $246{,}14 \pm 37{,}34$ & $573{,}0$ / $649$ & $47{,}67\% \pm 2{,}12\%$ \\
+$\mathbf{0{,}05}$ & $\mathbf{280{,}24 \pm 14{,}33}$ & $\mathbf{697{,}0\ /\ 766}$ & $57{,}74\% \pm 2{,}52\%$ \\
+$0{,}10$ & $266{,}32 \pm 26{,}43$ & $649{,}6$ / $699$ & $62{,}73\% \pm 1{,}12\%$ \\
+$0{,}30$ & $228{,}13 \pm 34{,}98$ & $572{,}0$ / $620$ & $73{,}42\% \pm 0{,}94\%$ \\
+$1{,}00$ & $-494{,}78 \pm 30{,}12$ & $-175{,}4$ / $-144$ & $\mathbf{80{,}26\% \pm 1{,}33\%}$ \\
+\bottomrule
+\end{tabular}
+\caption{Resultados da varredura de $\epsilon$ fixo (média $\pm$ d.p. de 5 execuções; $\alpha = 0{,}1$, $\gamma = 0{,}9$, $K = 500$, $H = 1000$).}
+\label{tab:t4a}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tarefa4a_varredura_epsilon.png}
+\caption{Curvas de aprendizado para $\epsilon$ fixo (esquerda) e compromisso entre recompensa final e cobertura da \emph{Q-table} (direita; 5 execuções).}
+\label{fig:t4a}
+\end{figure}
+
+\textbf{Por que $\epsilon = 0$ e $\epsilon = 1$ falham por motivos opostos:} Em $\mathbf{\epsilon = 0}$ (explotação pura), Marvin obtém apenas $\mathbf{4{,}32\text{ pontos}}$ e visita somente $\mathbf{18{,}29\%}$ da \emph{Q-table} ($207{,}4$ pares): assim que movimentos ou coletas falhas recebem penalidades negativas, o agente trava prematuramente em ações neutras (como \texttt{parado}, valor $0$) ou em pequenos ciclos estéreis, jamais descobrindo trajetórias rentáveis (\emph{falha por subexploração}). Em $\mathbf{\epsilon = 1}$ (exploração pura), ocorre exatamente o oposto: a cobertura atinge o máximo do experimento ($\mathbf{80{,}26\%}$, $910{,}2$ pares), mas a recompensa despenca para $\mathbf{-494{,}78\text{ pontos}}$ (melhor episódio médio de $-175{,}4$), pois o agente nunca utiliza o conhecimento armazenado na \emph{Q-table}, escolhendo ações aleatórias em $100\%$ dos passos e sofrendo colisões e coletas em vão incessantes (\emph{falha por ausência de explotação}). O equilíbrio ocorre em valores intermediários, com pico em $\mathbf{\epsilon = 0{,}05}$ ($280{,}24$ pontos).
+
+\subsection{Políticas de Decaimento — Tarefa 4(b)}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\rowcolors{2}{RowLight}{white}
+\begin{tabular}{lccccccc}
+\toprule
+\rowcolor{NavyUFMG}
+\textcolor{white}{\textbf{Agenda ($\epsilon_{\min} = 0{,}01$)}} &
+\textcolor{white}{\textbf{Ep. 1--50}} &
+\textcolor{white}{\textbf{Ep. 51--150}} &
+\textcolor{white}{\textbf{Ep. 151--300}} &
+\textcolor{white}{\textbf{Ep. 301--450}} &
+\textcolor{white}{\textbf{Ep. 451--500}} &
+\textcolor{white}{\textbf{Melhor (méd/máx)}} &
+\textcolor{white}{\textbf{\% \emph{Q-table}}} \\
+\midrule
+Constante ($0{,}1$) & $187{,}0$ & $\mathbf{263{,}5}$ & $269{,}7$ & $266{,}9$ & $266{,}3 \pm 26{,}4$ & $649{,}6$ / $699$ & $62{,}73\%$ \\
+\textbf{Exponencial} ($0{,}99^k$) & $-183{,}4$ & $154{,}5$ & $267{,}2$ & $\mathbf{281{,}0}$ & $\mathbf{285{,}6 \pm 18{,}5}$ & $\mathbf{713{,}6\ /\ 870}$ & $\mathbf{70{,}46\%}$ \\
+Harmônica ($1/k$) & $\mathbf{217{,}6}$ & $256{,}2$ & $\mathbf{276{,}5}$ & $280{,}1$ & $265{,}9 \pm 8{,}6$ & $631{,}8$ / $682$ & $49{,}21\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Comparação por fase de treinamento das três agendas de decaimento (média de 5 execuções).}
+\label{tab:t4b}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tarefa4b_agendas_decaimento.png}
+\caption{Evolução de $\epsilon_k$ (esquerda) e curvas de aprendizado das três agendas no mesmo gráfico (direita; média $\pm$ d.p. de 5 execuções, janela 20).}
+\label{fig:t4b}
+\end{figure}
+
+\textbf{Vantagem por fase e melhor agenda:} Na \textbf{fase inicial (Ep.~1--50)}, a agenda \textbf{harmônica} domina ($+217{,}6$ pts), seguida pela constante ($+187{,}0$), pois $1/k$ cai abaixo de $0{,}05$ já no episódio $20$; a exponencial sofre penalidades iniciais ($-183{,}4$) por manter $\epsilon_k > 0{,}60$. Na \textbf{fase intermediária (Ep.~51--300)}, constante e harmônica mantêm patamar alto ($\approx 260\text{--}277$), enquanto a exponencial acelera e empata perto do episódio $230$ (quando $0{,}99^k \approx 0{,}10$). Na \textbf{fase final (Ep.~301--500)}, a \textbf{agenda exponencial} consolida-se como a melhor opção global: atinge a maior recompensa média ($\mathbf{285{,}6 \pm 18{,}5\text{ pts}}$), o maior pico ($\mathbf{713{,}6}$ de média, máx. $\mathbf{870}$) e a maior cobertura da \emph{Q-table} ($\mathbf{70{,}46\%}$). A constante nunca para de pagar o custo de $10\%$ de ações aleatórias; já a harmônica encerra a exploração cedo demais, visitando apenas $49{,}21\%$ da \emph{Q-table} e limitando sua qualidade assintótica.
+
+% ==============================================================================
+\section{A Política Aprendida (Tarefa 5)}
+% ==============================================================================
+
+Extraímos $\pihat(s) = \arg\max_a \Qhat(s,a)$ da melhor configuração da Tarefa~4 (\textbf{agenda exponencial}, \emph{seed} $42$, cobertura $786/1134 = 69{,}31\%$). Em \textbf{avaliação puramente gulosa ($\epsilon = 0$)} sobre $50$ episódios inéditos ($50.000$ passos), Marvin obteve $\mathbf{196{,}40 \pm 172{,}03\text{ pontos}}$ ($19{,}64$ lixos/episódio), com $\mathbf{0{,}00}$ \textbf{coletas em vão} e $\mathbf{0{,}00}$ \textbf{colisões com paredes}.
+
+Na auditoria global dos $162$ estados:
+(i) em $c_{\text{atual}} = \text{lixo}$ ($68/80$ visitados), escolhe \textbf{coletar} em $100\%$ dos $12$ estados mais frequentes ($\Qhat$ entre $11{,}9$ e $23{,}1$, chegando a $\approx 22{,}5$ quando há outro lixo adjacente) e em $47/68$ ($69{,}1\%$) no geral (os $21$ restantes tiveram apenas $1\text{--}3$ visitas raras);
+(ii) em estados vazios com lixo adjacente, move-se diretamente ao lixo em $\mathbf{57/61\text{ visitados (}93{,}4\%\text{)}}$, incluindo $100\%$ dos casos canônicos (como o exemplo da Fig.~3 do enunciado: ID~$96 \to \text{leste}$);
+(iii) em todos os $\mathbf{14/14\ (100\%)}$ estados cercados por $1$ a $3$ paredes sem lixo, evita colisões e sai exatamente pela única saída livre em todos os $4$ becos sem saída;
+(iv) no estado tudo vazio (ID~$80$, $224.485$ visitas), aprende espontaneamente a ação \textbf{aleatória} ($\Vhat = 2{,}55$), explorando áreas abertas sem risco de colisão.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\rowcolors{2}{RowLight}{white}
+\begin{tabular}{clccc}
+\toprule
+\rowcolor{NavyUFMG}
+\textcolor{white}{\textbf{ID}} &
+\textcolor{white}{\textbf{Estado perceptual $(c_{\text{atual}}, c_N, c_S, c_L, c_O)$}} &
+\textcolor{white}{\textbf{Visitas}} &
+\textcolor{white}{\textbf{Ação $\pihat(s)$}} &
+\textcolor{white}{$\mathbf{\Qhat(s, \pihat)}$} \\
+\midrule
+81  & (lixo, vazio, vazio, vazio, vazio) & 11.219 & \textbf{coletar} & 14,82 \\
+27  & (lixo, vazio, vazio, vazio, parede) & 1.520 & \textbf{coletar} & 12,78 \\
+63  & (lixo, vazio, vazio, parede, vazio) & 1.448 & \textbf{coletar} & 12,55 \\
+75  & (lixo, vazio, parede, vazio, vazio) & 1.360 & \textbf{coletar} & 13,30 \\
+79  & (lixo, parede, vazio, vazio, vazio) & 1.336 & \textbf{coletar} & 13,12 \\
+99  & (lixo, vazio, vazio, lixo, vazio) & 1.129 & \textbf{coletar} & 22,68 \\
+87  & (lixo, vazio, lixo, vazio, vazio) & 985 & \textbf{coletar} & 22,56 \\
+135 & (lixo, vazio, vazio, vazio, lixo) & 751 & \textbf{coletar} & 23,09 \\
+82  & (vazio, lixo, vazio, vazio, vazio) & 4.319 & \textbf{norte} & 13,66 \\
+86  & (vazio, vazio, lixo, vazio, vazio) & 6.513 & \textbf{sul} & 14,45 \\
+98  & (vazio, vazio, vazio, lixo, vazio) & 6.212 & \textbf{leste} & 13,40 \\
+134 & (vazio, vazio, vazio, vazio, lixo) & 4.410 & \textbf{oeste} & 14,46 \\
+96  & (vazio, parede, vazio, lixo, vazio) [Fig.~3 do enunciado] & 783 & \textbf{leste} & 13,36 \\
+30  & (vazio, parede, lixo, vazio, parede) & 145 & \textbf{sul} & 11,93 \\
+\bottomrule
+\end{tabular}
+\caption{Amostragem significativa de $\pihat(s)$ em estados com lixo na célula atual (top 8 mais visitados) e lixo adjacente (casos canônicos).}
+\label{tab:t5_lixo}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\rowcolors{2}{RowLight}{white}
+\begin{tabular}{cclccc}
+\toprule
+\rowcolor{NavyUFMG}
+\textcolor{white}{\textbf{ID}} &
+\textcolor{white}{\textbf{Paredes}} &
+\textcolor{white}{\textbf{Estado perceptual $(c_{\text{atual}}, c_N, c_S, c_L, c_O)$}} &
+\textcolor{white}{\textbf{Visitas}} &
+\textcolor{white}{\textbf{Ação $\pihat(s)$}} &
+\textcolor{white}{$\mathbf{\Qhat(s, \pihat)}$} \\
+\midrule
+80 & 0 & (vazio, vazio, vazio, vazio, vazio) & 224.485 & \textbf{aleatória} & 2,55 \\
+26 & 1 & (vazio, vazio, vazio, vazio, parede) & 41.956 & leste & 3,10 \\
+62 & 1 & (vazio, vazio, vazio, parede, vazio) & 43.258 & oeste & 2,27 \\
+74 & 1 & (vazio, vazio, parede, vazio, vazio) & 40.054 & leste & 4,28 \\
+78 & 1 & (vazio, parede, vazio, vazio, vazio) & 34.104 & sul & 3,71 \\
+8  & 2 & (vazio, vazio, vazio, parede, parede) & 6.438 & sul & 1,35 \\
+20 & 2 & (vazio, vazio, parede, vazio, parede) & 8.387 & leste & 3,79 \\
+24 & 2 & (vazio, parede, vazio, vazio, parede) & 9.090 & sul & 4,30 \\
+56 & 2 & (vazio, vazio, parede, parede, vazio) & 17.848 & norte & 1,40 \\
+60 & 2 & (vazio, parede, vazio, parede, vazio) & 9.540 & oeste & 2,00 \\
+72 & 2 & (vazio, parede, parede, vazio, vazio) & 6.017 & leste & 3,94 \\
+2  & 3 & (vazio, vazio, parede, parede, parede) [beco] & 100 & \textbf{norte} & 2,80 \\
+6  & 3 & (vazio, parede, vazio, parede, parede) [beco] & 1.089 & \textbf{sul} & 1,42 \\
+18 & 3 & (vazio, parede, parede, vazio, parede) [beco] & 432 & \textbf{leste} & 2,01 \\
+54 & 3 & (vazio, parede, parede, parede, vazio) [beco] & 48 & \textbf{oeste} & 4,02 \\
+\bottomrule
+\end{tabular}
+\caption{Política $\pihat(s)$ em todos os 15 estados alcançáveis sem lixo (0 a 3 paredes adjacentes, incluindo todos os cantos, corredores e becos sem saída).}
+\label{tab:t5_paredes}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/tarefa5_politica_aprendida.png}
+\caption{Consistência comportamental de $\pihat(s)$ por categoria (esquerda) e visualização em mini-mapas perceptuais (estilo Fig.~3 do enunciado) da ação escolhida nos 15 estados alcançáveis sem lixo com 0 a 3 paredes adjacentes (direita).}
+\label{fig:t5}
+\end{figure}
+
+% ==============================================================================
+\section{Discussão dos Resultados e Limitações da Modelagem}
+% ==============================================================================
+
+Os experimentos demonstram que o Q-Learning tabular sobre a representação perceptual local ($162 \times 7$) aprende, sem conhecer $T$ nem $R$, um comportamento seguro e coerente: coleta lixo presente, persegue lixo adjacente, respeita $100\%$ das paredes e becos sem saída (zero colisões e zero coletas em vão nos testes gulosos) e utiliza espontaneamente a ação estocástica \texttt{aleatória} em espaço aberto. Contudo, duas limitações estruturais emergem claramente dos resultados:
+
+\begin{itemize}
+    \item \textbf{Ausência de memória e ciclos determinísticos (\emph{aliasing} perceptual):} Na avaliação gulosa ($\epsilon = 0$), a pontuação cai de $285{,}6$ para $196{,}4 \pm 172{,}0$ (coletando apenas $7{,}9\%$ dos $250$ lixos). Como estados com paredes recebem ações determinísticas locais (ex.: parede a oeste $\to$ leste; parede a leste $\to$ oeste), em certos corredores ou entre paredes próximas Marvin pode oscilar indefinidamente sem encontrar lixo, explicando a alta variância e o fato de uma pequena taxa residual de exploração ($\epsilon \approx 0{,}01\text{--}0{,}05$) melhorar a coleta ao quebrar ciclos.
+    \item \textbf{Miopia espacial e estados raros:} Com percepção restrita às $4$ células adjacentes, Marvin não planeja varreduras sistemáticas na grade $50 \times 50$; além disso, combinações raras de múltiplos lixos e paredes recebem pouquíssimas visitas em $500$ episódios (cobertura $\approx 70\%$). Como trabalhos futuros, incorporar a última ação executada ao estado, adotar políticas estocásticas (ex.: \emph{softmax}) ou ampliar o raio sensorial com aproximação de função permitiria superar tais gargalos.
+\end{itemize}
+
+% ==============================================================================
+\section*{Referências}
+% ==============================================================================
+\begin{description}[leftmargin=1.2em, style=nextline, itemsep=2pt, topsep=2pt, font=\normalfont]
+    \item \textbf{CASTRO, C. L.; CAMPOS, J. P.} \emph{Notas de aula: MDPs and Reinforcement Learning — Partes 1 e 2}. Fundamentos de Inteligência Artificial, DEE/UFMG, 2026.
+    \item \textbf{MITCHELL, M.} \emph{Complexity: A Guided Tour}. Oxford University Press, 2009. (Cap.~9 — O robô Robby).
+    \item \textbf{RUSSELL, S.; NORVIG, P.} \emph{Artificial Intelligence: A Modern Approach}. Pearson, 2016. (Caps.~17 e~21).
+    \item \textbf{SUTTON, R. S.; BARTO, A. G.} \emph{Reinforcement Learning: An Introduction}. 2.~ed. MIT Press, 2018. (Caps.~2 e~6).
+\end{description}
+
+\end{document}
